@@ -189,22 +189,35 @@ fetch_verified_index() {
   else
     die "could not fetch InRelease (HTTP ${inrel_code:-error})"
   fi
-  # gpg exits 0 even when the signing key is expired or revoked (it only
-  # warns), so inspect the status lines: require a GOODSIG and reject any
-  # expired/revoked key or expired signature. (Revocation is only known if it
-  # is part of the pinned key block — nothing is fetched from keyservers.)
-  if grep -qE '^\[GNUPG:\] (EXPKEYSIG|REVKEYSIG|EXPSIG|KEYREVOKED|KEYEXPIRED) ' "$TMP/gpgstatus"; then
-    die "repository signature uses an expired or revoked key ($(grep -oE '(EXPKEYSIG|REVKEYSIG|EXPSIG|KEYREVOKED|KEYEXPIRED)' "$TMP/gpgstatus" | sort -u | paste -sd' ' -)) — refusing to proceed"
+  # Judge each signature on its own (status lines are grouped by NEWSIG). A
+  # signature counts only if it is a clean GOODSIG — gpg exits 0 even for an
+  # expired or revoked key (EXPKEYSIG/REVKEYSIG) or an expired signature
+  # (EXPSIG), so the exit code alone isn't enough — AND its VALIDSIG names an
+  # allow-listed primary. VALIDSIG's LAST field is the primary fingerprint (the
+  # first is the signing subkey), so routine subkey rotation keeps verifying;
+  # $PINNED_FPS lets old+new primaries coexist during a rotation, and a
+  # dual-signed Release passes as long as one signature is clean and pinned.
+  # (Revocation is only known if it is part of the pinned key block — nothing
+  # is fetched from keyservers.)
+  local sigs primary_fpr="" sig_state sig_fpr
+  sigs="$(awk '
+    function flush() { if (seen) print (bad ? "bad" : (good ? "good" : "none")), (fpr == "" ? "-" : fpr); seen = good = bad = 0; fpr = "" }
+    $1 != "[GNUPG:]" { next }
+    $2 == "NEWSIG"   { flush(); seen = 1; next }
+    $2 == "GOODSIG"  { seen = 1; good = 1 }
+    $2 ~ /^(EXPKEYSIG|REVKEYSIG|EXPSIG|BADSIG|ERRSIG)$/ { seen = 1; bad = 1 }
+    $2 == "VALIDSIG" { seen = 1; fpr = $NF }
+    END { flush() }
+  ' "$TMP/gpgstatus")"
+  while read -r sig_state sig_fpr; do
+    if [ "$sig_state" = good ] && fpr_allowed "$sig_fpr"; then primary_fpr="$sig_fpr"; break; fi
+  done <<< "$sigs"
+  if [ -z "$primary_fpr" ]; then
+    if grep -qE '^\[GNUPG:\] (EXPKEYSIG|REVKEYSIG|EXPSIG) ' "$TMP/gpgstatus"; then
+      die "repository signature uses an expired or revoked key ($(grep -oE '(EXPKEYSIG|REVKEYSIG|EXPSIG)' "$TMP/gpgstatus" | sort -u | paste -sd' ' -)) — refusing to proceed"
+    fi
+    die "Release is not signed by a pinned Anthropic key (got '$(awk '$2=="VALIDSIG"{print $NF}' "$TMP/gpgstatus" | paste -sd' ' -)'; allowed: $PINNED_FPS) — refusing to proceed"
   fi
-  grep -q '^\[GNUPG:\] GOODSIG ' "$TMP/gpgstatus" \
-    || die "repository signature is not a clean GOODSIG — refusing to proceed"
-  # VALIDSIG's LAST field is the primary key fingerprint; the first is the
-  # signing (sub)key. Matching the primary means routine subkey rotation under
-  # the same primary key keeps verifying without any change here; the allowlist
-  # ($PINNED_FPS) additionally lets old+new primaries coexist during a rotation.
-  primary_fpr="$(awk '$2=="VALIDSIG"{print $NF; exit}' "$TMP/gpgstatus")"
-  fpr_allowed "$primary_fpr" \
-    || die "Release is not signed by a pinned Anthropic key (got '${primary_fpr:-none}'; allowed: $PINNED_FPS) — refusing to proceed"
   ok "repository signature valid (signed by Anthropic)"
   local want
   want=$(awk '/^SHA256:/{f=1;next} /^[^ ]/{f=0} f && $3=="main/binary-'"$ARCH"'/Packages"{print $1}' "$TMP/Release" | head -1)
