@@ -172,17 +172,22 @@ fetch_verified_index() {
   anthropic_keys | gpg --batch --quiet --import 2>/dev/null || die "failed to import pinned key(s)"
   # Prefer the inline-signed InRelease; fall back to Release + detached
   # Release.gpg (Anthropic switched to the latter in Dec 2026). Either way the
-  # Release text we parse below is exactly what the signature covers.
-  if curl -fsSL "$REPO/dists/stable/InRelease" -o "$TMP/InRelease" 2>/dev/null; then
+  # Release text we parse below is exactly what the signature covers. Only a
+  # genuine 404 triggers the fallback; any other fetch error aborts.
+  local inrel_code
+  inrel_code="$(curl -sSL -w '%{http_code}' "$REPO/dists/stable/InRelease" -o "$TMP/InRelease" 2>/dev/null || true)"
+  if [ "$inrel_code" = "200" ]; then
     gpg --batch --status-fd 3 --output "$TMP/Release" --decrypt "$TMP/InRelease" 3>"$TMP/gpgstatus" 2>/dev/null \
       || die "InRelease signature verification FAILED"
-  else
+  elif [ "$inrel_code" = "404" ]; then
     curl -fsSL "$REPO/dists/stable/Release" -o "$TMP/Release" \
       || die "could not fetch InRelease or Release"
     curl -fsSL "$REPO/dists/stable/Release.gpg" -o "$TMP/Release.gpg" \
       || die "could not fetch Release.gpg (detached signature)"
     gpg --batch --status-fd 3 --verify "$TMP/Release.gpg" "$TMP/Release" 3>"$TMP/gpgstatus" 2>/dev/null \
       || die "Release signature verification FAILED"
+  else
+    die "could not fetch InRelease (HTTP ${inrel_code:-error})"
   fi
   # VALIDSIG's LAST field is the primary key fingerprint; the first is the
   # signing (sub)key. Matching the primary means routine subkey rotation under
