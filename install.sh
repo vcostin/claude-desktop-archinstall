@@ -189,6 +189,15 @@ fetch_verified_index() {
   else
     die "could not fetch InRelease (HTTP ${inrel_code:-error})"
   fi
+  # gpg exits 0 even when the signing key is expired or revoked (it only
+  # warns), so inspect the status lines: require a GOODSIG and reject any
+  # expired/revoked key or expired signature. (Revocation is only known if it
+  # is part of the pinned key block — nothing is fetched from keyservers.)
+  if grep -qE '^\[GNUPG:\] (EXPKEYSIG|REVKEYSIG|EXPSIG|KEYREVOKED|KEYEXPIRED) ' "$TMP/gpgstatus"; then
+    die "repository signature uses an expired or revoked key ($(grep -oE '(EXPKEYSIG|REVKEYSIG|EXPSIG|KEYREVOKED|KEYEXPIRED)' "$TMP/gpgstatus" | sort -u | paste -sd' ' -)) — refusing to proceed"
+  fi
+  grep -q '^\[GNUPG:\] GOODSIG ' "$TMP/gpgstatus" \
+    || die "repository signature is not a clean GOODSIG — refusing to proceed"
   # VALIDSIG's LAST field is the primary key fingerprint; the first is the
   # signing (sub)key. Matching the primary means routine subkey rotation under
   # the same primary key keeps verifying without any change here; the allowlist
