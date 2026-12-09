@@ -17,7 +17,7 @@ Any of these means "a key you don't pin is now signing the repo":
 
 - The **key-canary** workflow goes red.
 - `install.sh` / `curl … | bash` fails with:
-  `InRelease is not signed by a pinned Anthropic key (got 'XXXX…'; allowed: …)`
+  `Release is not signed by a pinned Anthropic key (got 'XXXX…'; allowed: …)`
 - `install.sh --check` fails the same way.
 
 ## Procedure

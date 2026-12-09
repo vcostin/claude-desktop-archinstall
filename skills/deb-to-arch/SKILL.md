@@ -98,9 +98,9 @@ grep -aoE '/usr/(lib|libexec|share|bin)/[A-Za-z0-9_./-]+' "$APP"/resources/app.a
 For each Debian path the app expects, create a compatibility **symlink** to the Arch equivalent (needs root), and install any Arch packages that provide the backing tools. Prefer bundled binaries the app already ships.
 
 ### 9. Trust — verify the download against the vendor's signing key
-If the vendor publishes a **signed apt repo** (`InRelease`), don't settle for a plain checksum over TLS — verify authenticity by **pinning their key** and checking the full chain, failing **closed** on any mismatch:
+If the vendor publishes a **signed apt repo** (`InRelease`, or `Release` + detached `Release.gpg`), don't settle for a plain checksum over TLS — verify authenticity by **pinning their key** and checking the full chain, failing **closed** on any mismatch:
 ```
-pinned key ──▶ InRelease (gpg --verify) ──▶ Release ──▶ SHA256(Packages) ──▶ SHA256(.deb)
+pinned key ──▶ InRelease or Release.gpg (gpg --verify) ──▶ Release ──▶ SHA256(Packages) ──▶ SHA256(.deb)
 ```
 - Get the key from the `.deb`'s `postinst` (vendors often embed it) or the vendor's published keyring; **pin it in your script**, don't fetch it at runtime.
 - Match the **primary** key fingerprint (GPG `VALIDSIG`'s last field) so routine subkey rotation doesn't break you.

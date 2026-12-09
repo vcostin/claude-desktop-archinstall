@@ -188,7 +188,7 @@ below; there is no flag to enable. Disabling it requires an explicit
 checks the full chain before anything is installed:
 
 ```
-pinned key ──▶ InRelease (GPG signature)
+pinned key ──▶ InRelease or Release.gpg (GPG signature)
                   └─▶ Release ──▶ SHA256(Packages)
                                      └─▶ Packages ──▶ SHA256(.deb) ──▶ downloaded .deb
 ```
