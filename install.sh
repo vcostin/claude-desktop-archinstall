@@ -336,12 +336,43 @@ cat > "$APP/launch.sh" <<'LAUNCH_EOF'
 # Launcher for the self-contained, isolated Claude Desktop install.
 # Resolves its own location and execs the bundled Electron binary. The
 # Chromium sandbox uses unprivileged user namespaces (Arch default), so no
-# setuid root helper is needed. If user namespaces ever get disabled and the
-# app refuses to start, uncomment the EXTRA_FLAGS line (disables the sandbox).
+# setuid root helper is needed.
+#
+# This file is rewritten on every update — don't edit it. Put your own flags,
+# one per line (# comments allowed), in:
+#   ${XDG_CONFIG_HOME:-~/.config}/<install-id>-flags.conf
+# e.g. ~/.config/claude-desktop-flags.conf. If user namespaces ever get
+# disabled and the app refuses to start, add --no-sandbox there.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+ID="$(cat "$HERE/.install-id" 2>/dev/null || basename "$HERE")"
 EXTRA_FLAGS=()
-# EXTRA_FLAGS=(--no-sandbox)
+
+FLAGS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/$ID-flags.conf"
+if [ -r "$FLAGS_FILE" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%%#*}"; line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
+    [ -n "$line" ] && EXTRA_FLAGS+=("$line")
+  done < "$FLAGS_FILE"
+fi
+
+# Keyring: Electron only picks a secret store by itself on GNOME-family and
+# KDE desktops. Elsewhere (Hyprland, Sway, i3, …) it falls back to a plain-text
+# store, so sign-in doesn't persist in your keyring. Ask for the Secret Service
+# (gnome-keyring, KeePassXC, …) there — unless a --password-store flag was given.
+# This is decided from the desktop alone, never from what's running right now,
+# so the store can't flip between launches (which would look like a sign-out).
+want_store=1
+for f in "${EXTRA_FLAGS[@]}" "$@"; do
+  case "$f" in --password-store=*) want_store=0 ;; esac
+done
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+  *:GNOME:*|*:Unity:*|*:XFCE:*|*:Pantheon:*|*:Deepin:*|*:KDE:*) want_store=0 ;;
+esac
+if [ "$want_store" -eq 1 ]; then
+  EXTRA_FLAGS+=(--password-store=gnome-libsecret)
+fi
+
 exec "$HERE/claude-desktop" "${EXTRA_FLAGS[@]}" "$@"
 LAUNCH_EOF
 chmod +x "$APP/launch.sh"

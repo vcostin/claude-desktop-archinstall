@@ -143,6 +143,24 @@ their windows together).
 - The Chromium sandbox uses unprivileged user namespaces, enabled by default
   on Arch — no setuid helper required.
 
+## Keyring and custom flags
+
+On Hyprland, Sway, i3 and other desktops Electron doesn't recognise, it falls
+back to a plain-text password store, so your sign-in isn't kept in your
+keyring. `launch.sh` adds `--password-store=gnome-libsecret` there, so a
+Secret Service (gnome-keyring, KeePassXC, …) is used. GNOME-family and KDE
+desktops are left to Electron's own detection.
+
+- If your keyring isn't unlocked at login, you'll get an unlock prompt the
+  first time Claude starts.
+- Once your sign-in is in the keyring, switching back to
+  `--password-store=basic` means signing in again.
+
+`launch.sh` is rewritten on every update, so don't edit it. Put your own
+Electron flags, one per line, in `~/.config/claude-desktop-flags.conf`
+(`<install-id>-flags.conf` for a parallel install). A `--password-store=…`
+line there overrides the automatic choice.
+
 ## Updating
 
 Re-run the installer — it only downloads when a newer version is published:
@@ -262,6 +280,7 @@ terminal, make sure `~/.local/bin` is on your `PATH`.)
 ~/.local/bin/claude-desktop                         # CLI command → launch.sh
 ~/.local/share/applications/claude-desktop.desktop  # menu entry
 ~/.local/share/icons/hicolor/*/apps/claude-desktop.png
+~/.config/claude-desktop-flags.conf                 # your extra flags (optional)
 ```
 
 ## Adapting other `.deb` apps
