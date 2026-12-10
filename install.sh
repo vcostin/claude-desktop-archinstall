@@ -373,6 +373,12 @@ done
 # a secondary uninstall must not remove them.
 if [ "$id" = "claude-desktop" ]; then
   rm -fv "$HOME/.local/share/mime/packages/com.anthropic.Claude.xml"
+  # The app's own menu entry (left by a system package); only the
+  # app-generated file is removed, never one a user wrote.
+  app_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/com.anthropic.Claude.desktop"
+  if [ -f "$app_entry" ] && grep -qx 'X-Claude-Generated=true' "$app_entry"; then
+    rm -fv "$app_entry"
+  fi
 fi
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 update-mime-database "$HOME/.local/share/mime" 2>/dev/null || true
@@ -465,7 +471,7 @@ EOF
     echo "MimeType=x-scheme-handler/claude;application/vnd.anthropic.mcpb;application/vnd.anthropic.skill;"
   fi
   cat <<EOF
-Actions=NewChat;NewCode;
+Actions=NewChat;NewCode;ContinueLast;NeedsInput;
 
 [Desktop Action NewChat]
 Name=New Chat
@@ -474,8 +480,29 @@ Exec=$APP/launch.sh "claude://claude.ai/new?surface=chat&source=desktop_action"
 [Desktop Action NewCode]
 Name=New Claude Code Session
 Exec=$APP/launch.sh "claude://code/new?source=desktop_action"
+
+[Desktop Action ContinueLast]
+Name=Continue Last Claude Code Session
+Exec=$APP/launch.sh "claude://code/continue?session=last&source=desktop_action"
+
+[Desktop Action NeedsInput]
+Name=Sessions Waiting for You
+Exec=$APP/launch.sh "claude://code/needs-input?source=desktop_action"
 EOF
 } > "$HOME/.local/share/applications/$ID.desktop"
+
+# A system-wide Claude package (AUR, CachyOS, .deb) makes the app write a copy
+# of its menu entry to the user's applications folder (marked
+# X-Claude-Generated=true). Removing that package leaves the copy behind,
+# pointing at a program that's gone, so launchers like rofi hide it or show a
+# duplicate. Remove it; ours has the same actions. Only the app-generated file
+# is touched, never one a user wrote. (With a system package still installed,
+# the app just writes it again.)
+app_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/com.anthropic.Claude.desktop"
+if [ "$PRIMARY" -eq 1 ] && [ -f "$app_entry" ] && grep -qx 'X-Claude-Generated=true' "$app_entry"; then
+  rm -f "$app_entry"
+  ok "removed the app's own menu entry (replaced by $ID.desktop)"
+fi
 
 if [ "$PRIMARY" -eq 1 ] && [ -f "$APP/resources/linux-mime/com.anthropic.Claude.xml" ]; then
   mkdir -p "$HOME/.local/share/mime/packages"
