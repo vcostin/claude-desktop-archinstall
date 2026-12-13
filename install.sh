@@ -378,6 +378,10 @@ if [ "$id" = "claude-desktop" ]; then
   app_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/com.anthropic.Claude.desktop"
   if [ -f "$app_entry" ] && grep -qx 'X-Claude-Generated=true' "$app_entry"; then
     rm -fv "$app_entry"
+    # A custom XDG_DATA_HOME isn't covered by the refresh below.
+    if [ "$(dirname "$app_entry")" != "$HOME/.local/share/applications" ]; then
+      update-desktop-database "$(dirname "$app_entry")" 2>/dev/null || true
+    fi
   fi
 fi
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
@@ -501,6 +505,10 @@ EOF
 app_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/com.anthropic.Claude.desktop"
 if [ "$PRIMARY" -eq 1 ] && [ -f "$app_entry" ] && grep -qx 'X-Claude-Generated=true' "$app_entry"; then
   rm -f "$app_entry"
+  # A custom XDG_DATA_HOME isn't covered by the refresh below.
+  if [ "$(dirname "$app_entry")" != "$HOME/.local/share/applications" ]; then
+    update-desktop-database "$(dirname "$app_entry")" 2>/dev/null || true
+  fi
   ok "removed the app's own menu entry (replaced by $ID.desktop)"
 fi
 
