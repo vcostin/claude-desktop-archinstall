@@ -369,16 +369,21 @@ want_store=1
 for f in "${EXTRA_FLAGS[@]}" "$@"; do
   case "$f" in --password-store=*) want_store=0 ;; esac
 done
+# Mirrors Chromium's desktop detection (base/nix/xdg_util.cc).
+known_de=0
 case ":${XDG_CURRENT_DESKTOP:-}:" in
   *:GNOME:*|*:Unity:*|*:XFCE:*|*:Pantheon:*|*:Deepin:*|*:X-Cinnamon:*|*:UKUI:*|*:KDE:*)
-    want_store=0 ;;
+    known_de=1; want_store=0 ;;
+  *:LXQt:*) known_de=1 ;;
 esac
-# With XDG_CURRENT_DESKTOP unset (e.g. startx), Chromium still recognises KDE
-# from these and picks KWallet; don't override that.
-if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
-  case "${KDE_FULL_SESSION:-}:${DESKTOP_SESSION:-}" in
-    true:*|*:*kde*|*:*plasma*) want_store=0 ;;
+# If XDG_CURRENT_DESKTOP is unset or unknown (e.g. startx), Chromium falls back
+# to DESKTOP_SESSION, then to KDE_FULL_SESSION being set at all, and picks
+# KWallet on KDE; don't override that.
+if [ "$known_de" -eq 0 ]; then
+  case "${DESKTOP_SESSION:-}" in
+    kde|kde4|kde-plasma) want_store=0 ;;
   esac
+  if [ -n "${KDE_FULL_SESSION+set}" ]; then want_store=0; fi
 fi
 if [ "$want_store" -eq 1 ]; then
   EXTRA_FLAGS+=(--password-store=gnome-libsecret)
