@@ -338,8 +338,9 @@ cat > "$APP/launch.sh" <<'LAUNCH_EOF'
 # Chromium sandbox uses unprivileged user namespaces (Arch default), so no
 # setuid root helper is needed.
 #
-# This file is rewritten on every update — don't edit it. Put your own flags,
-# one per line (# comments allowed), in:
+# This file is rewritten on every update — don't edit it. Put your own flags in
+# the file below: one argument per line, so write values as --flag=value.
+# Lines starting with # are comments. The file:
 #   ${XDG_CONFIG_HOME:-~/.config}/<install-id>-flags.conf
 # e.g. ~/.config/claude-desktop-flags.conf. If user namespaces ever get
 # disabled and the app refuses to start, add --no-sandbox there.
@@ -351,8 +352,10 @@ EXTRA_FLAGS=()
 FLAGS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/$ID-flags.conf"
 if [ -r "$FLAGS_FILE" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%%#*}"; line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
-    [ -n "$line" ] && EXTRA_FLAGS+=("$line")
+    line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
+    # Only whole-line comments: a # inside a value (--js-flags=…#…) is kept.
+    case "$line" in ''|'#'*) continue ;; esac
+    EXTRA_FLAGS+=("$line")
   done < "$FLAGS_FILE"
 fi
 
@@ -367,8 +370,16 @@ for f in "${EXTRA_FLAGS[@]}" "$@"; do
   case "$f" in --password-store=*) want_store=0 ;; esac
 done
 case ":${XDG_CURRENT_DESKTOP:-}:" in
-  *:GNOME:*|*:Unity:*|*:XFCE:*|*:Pantheon:*|*:Deepin:*|*:KDE:*) want_store=0 ;;
+  *:GNOME:*|*:Unity:*|*:XFCE:*|*:Pantheon:*|*:Deepin:*|*:X-Cinnamon:*|*:UKUI:*|*:KDE:*)
+    want_store=0 ;;
 esac
+# With XDG_CURRENT_DESKTOP unset (e.g. startx), Chromium still recognises KDE
+# from these and picks KWallet; don't override that.
+if [ -z "${XDG_CURRENT_DESKTOP:-}" ]; then
+  case "${KDE_FULL_SESSION:-}:${DESKTOP_SESSION:-}" in
+    true:*|*:*kde*|*:*plasma*) want_store=0 ;;
+  esac
+fi
 if [ "$want_store" -eq 1 ]; then
   EXTRA_FLAGS+=(--password-store=gnome-libsecret)
 fi

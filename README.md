@@ -157,9 +157,10 @@ desktops are left to Electron's own detection.
   `--password-store=basic` means signing in again.
 
 `launch.sh` is rewritten on every update, so don't edit it. Put your own
-Electron flags, one per line, in `~/.config/claude-desktop-flags.conf`
-(`<install-id>-flags.conf` for a parallel install). A `--password-store=…`
-line there overrides the automatic choice.
+Electron flags in `~/.config/claude-desktop-flags.conf`
+(`<install-id>-flags.conf` for a parallel install). Put one argument per line,
+so write values as `--flag=value`. Lines starting with `#` are comments. A
+`--password-store=…` line there overrides the automatic choice.
 
 ## Updating
 
